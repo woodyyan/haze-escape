@@ -7,7 +7,7 @@ data/
 cache/
 .workbuddy/
 *.py
-requirements.txt
+requirements*.txt
 pyproject.toml
 README.md
 config.local.js

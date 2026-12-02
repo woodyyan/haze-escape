@@ -47,7 +47,7 @@ flowchart LR
 │   └── config.js                 # Vercel Function：下发 TMAP_KEY
 ├── scripts/
 │   ├── live_update.py            # 数据管线：抓取 + 校准 + 半径计算
-│   └── requirements.txt
+│   └── requirements-pipeline.txt   # 管线依赖（故意不叫 requirements.txt，避免 Vercel 识别为 Python 应用）
 ├── .vercelignore                 # 部署时排除 Python 管线和本地数据
 ├── .github/workflows/
 │   └── update-data.yml           # 每 30 分钟运行数据管线，推送到 data 分支
@@ -95,7 +95,7 @@ flowchart LR
 
 ```bash
 # 1) 生成一次数据到 ./data/（首次约 10 分钟，之后复用网格缓存）
-pip install -r scripts/requirements.txt
+pip install -r scripts/requirements-pipeline.txt
 python3 scripts/live_update.py
 #    或常驻运行，每小时 :10 / :40 自动更新
 python3 scripts/live_update.py --loop
@@ -137,6 +137,7 @@ python3 -m http.server 8000
 
 | 报错 | 原因 | 处理 |
 |---|---|---|
+| **部署成功但访问 404**，项目名形如 `haze-escape-scripts-xxxx` | 导入时 Vercel 把 `scripts/` 识别成了一个 Python 子项目，**Root Directory 被设成了 `scripts`**。网站只发布这个目录，而里面的文件又被 `.vercelignore` 排除了，结果是空站点 | 到 Project Settings → Build & Deployment，把 **Root Directory 清空（即仓库根目录 `./`）**，Framework Preset 选 **Other**，保存后 Redeploy；也可以删掉这个项目重新导入，导入时 Root Directory 选 `./` |
 | `PYTHON_ENTRYPOINT_NOT_FOUND` | Vercel 发现仓库里有 `.py` 和 `requirements.txt`，把项目当成了 Python 应用 | 已在 `vercel.json` 里设 `framework: null`，并用 `.vercelignore` 排除 `scripts/`。如果仍然报错，到 Project Settings → Build & Deployment 把 Framework Preset 改成 **Other** 再重新部署 |
 | `ENOENT ... public/config.js` / `STATIC_BUILD_NO_OUT_DIR` | 旧版本设了构建命令和 `public` 输出目录，Vercel 平台构建时在工作目录里找不到 `public/` | 已经去掉构建命令和输出目录，页面文件放在仓库根目录，由 Vercel 直接托管 |
 | 地图区域显示「地图暂不可用」 | 没设置 `TMAP_KEY`，或 Key 无效、域名不在白名单里 | 设置或修正 Key，最多 5 分钟生效 |
