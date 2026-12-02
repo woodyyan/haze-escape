@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "node -e \"require('fs').writeFileSync('public/config.js','window.HAZE_CONFIG=Object.assign({},window.HAZE_CONFIG,'+JSON.stringify({tmapKey:process.env.TMAP_KEY||''})+');')\"",
   "outputDirectory": "public",
   "cleanUrls": true,
   "rewrites": [
@@ -12,8 +15,14 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
       ]
     }
   ]

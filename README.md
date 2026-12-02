@@ -27,7 +27,7 @@ flowchart LR
   Sources --> GA[GitHub Actions<br/>每 30 分钟<br/>scripts/live_update.py]
   GA -->|force push 单提交| DB[(data 分支<br/>live_data.json<br/>sat_latest.jpg)]
   DB -->|Vercel rewrite /data/*| V[Vercel 静态站<br/>public/index.html]
-  K[Vercel 环境变量 TMAP_KEY] --> API["/api/config"] --> V
+  K[Vercel 环境变量 TMAP_KEY] -->|构建时生成| CFG[public/config.js] --> V
   V --> U[浏览器<br/>每 5 分钟拉取]
 ```
 
@@ -41,15 +41,14 @@ flowchart LR
 .
 ├── public/
 │   ├── index.html                # 前端单页（腾讯地图 GL JS）
-│   └── config.local.example.js   # 本地开发 Key 配置示例
-├── api/
-│   └── config.js                 # Serverless：下发 TMAP_KEY
+│   └── config.local.example.js   # 本地开发 Key 配置示例（构建时另生成 config.js）
 ├── scripts/
 │   ├── live_update.py            # 数据管线：抓取 + 校准 + 半径计算
 │   └── requirements.txt
+├── .vercelignore                 # 部署时排除 Python 管线，避免被识别为 Python 应用
 ├── .github/workflows/
 │   └── update-data.yml           # 每 30 分钟运行数据管线，推送到 data 分支
-├── vercel.json                   # 输出目录与 /data/* 反向代理
+├── vercel.json                   # 纯静态配置：注入 Key、/data/* 反向代理
 └── README.md
 ```
 
@@ -66,7 +65,7 @@ flowchart LR
 ### 2. 导入项目
 
 1. 在 [Vercel](https://vercel.com/new) 选择 **Import Git Repository**，然后选中本仓库。
-2. Framework Preset 选 **Other**。Build Command 留空；Output Directory 已经写在 `vercel.json` 里（`public`）。
+2. 框架预设、构建命令、输出目录都已写在 `vercel.json` 里（`framework: null`，也就是 Other），会覆盖控制台的设置，不用手动改。
 3. 在 **Environment Variables** 里添加：
 
    | 名称 | 值 |
@@ -104,7 +103,7 @@ python3 -m http.server 8000 -d public
 # 打开 http://localhost:8000
 ```
 
-也可以用 `vercel dev`，它会读取 `.env` 里的 `TMAP_KEY`，同时跑 `/api/config`。
+> 修改 `TMAP_KEY` 后需要**重新部署**才会生效：Key 是在构建时写进 `public/config.js` 的。
 
 ## 数据源与刷新频率
 
@@ -128,6 +127,14 @@ python3 -m http.server 8000 -d public
 5. **严格口径**：在上面的判据之外，再要求气溶胶光学厚度 AOD < 0.6，也就是天空不发白。
 6. **夜间**：判据不变，含义变成「无云无霾的晴朗夜空」。
 7. **坐标**：数据用 WGS-84，上图前转换成 GCJ-02，和腾讯地图对齐。
+
+## 部署排错
+
+| 报错 | 原因 | 处理 |
+|---|---|---|
+| `PYTHON_ENTRYPOINT_NOT_FOUND` | Vercel 发现仓库里有 `.py` 和 `requirements.txt`，把项目当成了 Python 应用 | 已在 `vercel.json` 里设 `framework: null`，并用 `.vercelignore` 排除 `scripts/`。如果仍然报错，到 Project Settings → Build & Deployment 把 Framework Preset 改成 **Other** 再重新部署 |
+| 页面提示「未配置腾讯地图 Key」 | 没设置 `TMAP_KEY`，或者设置后没有重新部署 | 设置好环境变量后 Redeploy |
+| 页面提示「数据加载失败」 | `data` 分支还没生成 | 到 Actions 页面手动运行 *Update haze data* |
 
 ## 局限
 
