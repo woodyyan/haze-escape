@@ -27,7 +27,7 @@ flowchart LR
   Sources --> GA[GitHub Actions<br/>每 30 分钟<br/>scripts/live_update.py]
   GA -->|force push 单提交| DB[(data 分支<br/>live_data.json<br/>sat_latest.jpg)]
   DB -->|Vercel rewrite /data/*| V[Vercel 静态站<br/>public/index.html]
-  K[Vercel 环境变量 TMAP_KEY] -->|构建时生成| CFG[public/config.js] --> V
+  K[Vercel 环境变量 TMAP_KEY] --> API["/api/config"] --> V
   V --> U[浏览器<br/>每 5 分钟拉取]
 ```
 
@@ -41,14 +41,16 @@ flowchart LR
 .
 ├── public/
 │   ├── index.html                # 前端单页（腾讯地图 GL JS）
-│   └── config.local.example.js   # 本地开发 Key 配置示例（构建时另生成 config.js）
+│   └── config.local.example.js   # 本地开发 Key 配置示例
+├── api/
+│   └── config.js                 # Vercel Function：下发 TMAP_KEY
 ├── scripts/
 │   ├── live_update.py            # 数据管线：抓取 + 校准 + 半径计算
 │   └── requirements.txt
 ├── .vercelignore                 # 部署时排除 Python 管线，避免被识别为 Python 应用
 ├── .github/workflows/
 │   └── update-data.yml           # 每 30 分钟运行数据管线，推送到 data 分支
-├── vercel.json                   # 纯静态配置：注入 Key、/data/* 反向代理
+├── vercel.json                   # 部署配置：无构建步骤、/data/* 反向代理
 └── README.md
 ```
 
@@ -103,7 +105,7 @@ python3 -m http.server 8000 -d public
 # 打开 http://localhost:8000
 ```
 
-> 修改 `TMAP_KEY` 后需要**重新部署**才会生效：Key 是在构建时写进 `public/config.js` 的。
+> 也可以用 `vercel dev` 在本地调试：它会读取 `.env` 里的 `TMAP_KEY`，同时运行 `/api/config`。
 
 ## 数据源与刷新频率
 
@@ -133,7 +135,8 @@ python3 -m http.server 8000 -d public
 | 报错 | 原因 | 处理 |
 |---|---|---|
 | `PYTHON_ENTRYPOINT_NOT_FOUND` | Vercel 发现仓库里有 `.py` 和 `requirements.txt`，把项目当成了 Python 应用 | 已在 `vercel.json` 里设 `framework: null`，并用 `.vercelignore` 排除 `scripts/`。如果仍然报错，到 Project Settings → Build & Deployment 把 Framework Preset 改成 **Other** 再重新部署 |
-| 页面提示「未配置腾讯地图 Key」 | 没设置 `TMAP_KEY`，或者设置后没有重新部署 | 设置好环境变量后 Redeploy |
+| 构建时报 `ENOENT ... public/config.js` | 旧版本在构建命令里写文件，但 Vercel 构建时的工作目录里找不到 `public/` | 已改为没有构建步骤，Key 改由 `/api/config` 在运行时下发 |
+| 页面提示「未配置腾讯地图 Key」 | 没设置 `TMAP_KEY` | 在环境变量里设置好之后 Redeploy |
 | 页面提示「数据加载失败」 | `data` 分支还没生成 | 到 Actions 页面手动运行 *Update haze data* |
 
 ## 局限

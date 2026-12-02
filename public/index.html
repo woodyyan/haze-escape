@@ -62,8 +62,7 @@ ol.small{padding-left:18px;margin:6px 0}
 </style>
 <meta name="description" content="成都雾霾与云层实时地图：以地铁5号线南湖立交站为圆心，计算最近能看到蓝天/阳光的最短半径。">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌤️</text></svg>">
-<!-- config.js：Vercel 构建时由环境变量 TMAP_KEY 生成；config.local.js：本地开发用（两者均已 gitignore） -->
-<script src="config.js" onerror="void 0"></script>
+<!-- 线上 Key 由 /api/config（Vercel 环境变量 TMAP_KEY）下发；本地开发可用 public/config.local.js（已 gitignore） -->
 <script src="config.local.js" onerror="void 0"></script>
 </head>
 <body>
@@ -168,13 +167,15 @@ ol.small{padding-left:18px;margin:6px 0}
 <script>
 // ---------- config & bootstrap ----------
 async function getTmapKey(){
-  return (window.HAZE_CONFIG&&window.HAZE_CONFIG.tmapKey)||'';
+  if(window.HAZE_CONFIG&&window.HAZE_CONFIG.tmapKey)return window.HAZE_CONFIG.tmapKey;
+  try{const r=await fetch('/api/config',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.tmapKey)return j.tmapKey;}}catch(e){}
+  return '';
 }
 function loadSdk(key){return new Promise((ok,fail)=>{const s=document.createElement('script');
   s.src='https://map.qq.com/api/gljs?v=1.exp&libraries=service&key='+encodeURIComponent(key);s.onload=ok;s.onerror=()=>fail(new Error('腾讯地图 SDK 加载失败'));document.head.appendChild(s);});}
 function fatal(msg){const e=document.getElementById('err');e.style.display='block';e.innerHTML=msg;}
 getTmapKey().then(key=>{
-  if(!key){fatal('未配置腾讯地图 Key：请在 Vercel 环境变量中设置 <b>TMAP_KEY</b> 后重新部署（本地开发可用 public/config.local.js），详见 README。');return;}
+  if(!key){fatal('未配置腾讯地图 Key：请在 Vercel 环境变量中设置 <b>TMAP_KEY</b>（本地开发可用 public/config.local.js），详见 README。');return;}
   return loadSdk(key).then(boot);
 }).catch(e=>fatal(e.message));
 

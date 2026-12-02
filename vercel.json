@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "",
-  "buildCommand": "node -e \"require('fs').writeFileSync('public/config.js','window.HAZE_CONFIG=Object.assign({},window.HAZE_CONFIG,'+JSON.stringify({tmapKey:process.env.TMAP_KEY||''})+');')\"",
+  "buildCommand": "echo 'static site: no build step'",
   "outputDirectory": "public",
   "cleanUrls": true,
   "rewrites": [
