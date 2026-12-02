@@ -26,7 +26,7 @@ flowchart LR
   end
   Sources --> GA[GitHub Actions<br/>每 30 分钟<br/>scripts/live_update.py]
   GA -->|force push 单提交| DB[(data 分支<br/>live_data.json<br/>sat_latest.jpg)]
-  DB -->|Vercel rewrite /data/*| V[Vercel 静态站<br/>public/index.html]
+  DB -->|Vercel rewrite /data/*| V[Vercel 静态站<br/>index.html]
   K[Vercel 环境变量 TMAP_KEY] --> API["/api/config"] --> V
   V --> U[浏览器<br/>每 5 分钟拉取]
 ```
@@ -34,20 +34,21 @@ flowchart LR
 - **计算全部在后端完成**：页面只负责渲染算好的数据。
 - **数据单独放在 `data` 分支**，每次更新都覆盖成一个提交：`main` 的提交历史不会被数据刷屏，Vercel 也不用为数据更新反复部署。
 - **Key 不进仓库**：腾讯地图 Key 通过 Vercel 环境变量下发。
+- **没有构建步骤**：Vercel 直接托管静态文件，部署不依赖任何构建命令或输出目录。
+- **没有 Key 也能用**：不配置 `TMAP_KEY` 时部署照样成功，左侧实时数据照常显示，只有地图区域显示「地图暂不可用」。
 
 ## 目录结构
 
 ```
 .
-├── public/
-│   ├── index.html                # 前端单页（腾讯地图 GL JS）
-│   └── config.local.example.js   # 本地开发 Key 配置示例
+├── index.html                    # 前端单页（腾讯地图 GL JS）
+├── config.local.example.js       # 本地开发 Key 配置示例
 ├── api/
 │   └── config.js                 # Vercel Function：下发 TMAP_KEY
 ├── scripts/
 │   ├── live_update.py            # 数据管线：抓取 + 校准 + 半径计算
 │   └── requirements.txt
-├── .vercelignore                 # 部署时排除 Python 管线，避免被识别为 Python 应用
+├── .vercelignore                 # 部署时排除 Python 管线和本地数据
 ├── .github/workflows/
 │   └── update-data.yml           # 每 30 分钟运行数据管线，推送到 data 分支
 ├── vercel.json                   # 部署配置：无构建步骤、/data/* 反向代理
@@ -56,7 +57,7 @@ flowchart LR
 
 ## 部署到 Vercel
 
-### 1. 申请腾讯地图 Key（必需）
+### 1. 申请腾讯地图 Key（可选，不配置就没有地图）
 
 1. 登录 [腾讯位置服务控制台](https://lbs.qq.com/dev/console/application/mine)，进入「应用管理 → 我的应用」，创建应用并添加 Key。
 2. 启用产品选 **WebServiceAPI**。这个页面要用逆地址解析和行政区划服务。
@@ -67,12 +68,14 @@ flowchart LR
 ### 2. 导入项目
 
 1. 在 [Vercel](https://vercel.com/new) 选择 **Import Git Repository**，然后选中本仓库。
-2. 框架预设、构建命令、输出目录都已写在 `vercel.json` 里（`framework: null`，也就是 Other），会覆盖控制台的设置，不用手动改。
+2. 控制台的设置都不用改。`vercel.json` 已经固定为纯静态托管：`framework: null`（即 Other），安装命令、构建命令、输出目录都设为空，会覆盖控制台里自动识别出的设置（包括 Python）。
 3. 在 **Environment Variables** 里添加：
 
    | 名称 | 值 |
    |---|---|
-   | `TMAP_KEY` | 第 1 步申请的腾讯地图 Key |
+   | `TMAP_KEY` | 第 1 步申请的腾讯地图 Key（可选） |
+
+   不填也能部署成功。之后补填或修改 Key 不用重新部署，最多 5 分钟生效。
 
 4. 点击 Deploy。
 
@@ -91,17 +94,17 @@ flowchart LR
 ## 本地开发
 
 ```bash
-# 1) 生成一次数据到 public/data/（首次约 10 分钟，之后复用网格缓存）
+# 1) 生成一次数据到 ./data/（首次约 10 分钟，之后复用网格缓存）
 pip install -r scripts/requirements.txt
 python3 scripts/live_update.py
 #    或常驻运行，每小时 :10 / :40 自动更新
 python3 scripts/live_update.py --loop
 
 # 2) 配置本地 Key
-cp public/config.local.example.js public/config.local.js   # 填入你的 Key
+cp config.local.example.js config.local.js   # 填入你的 Key（可选）
 
 # 3) 启动静态服务器
-python3 -m http.server 8000 -d public
+python3 -m http.server 8000
 # 打开 http://localhost:8000
 ```
 
@@ -135,8 +138,8 @@ python3 -m http.server 8000 -d public
 | 报错 | 原因 | 处理 |
 |---|---|---|
 | `PYTHON_ENTRYPOINT_NOT_FOUND` | Vercel 发现仓库里有 `.py` 和 `requirements.txt`，把项目当成了 Python 应用 | 已在 `vercel.json` 里设 `framework: null`，并用 `.vercelignore` 排除 `scripts/`。如果仍然报错，到 Project Settings → Build & Deployment 把 Framework Preset 改成 **Other** 再重新部署 |
-| 构建时报 `ENOENT ... public/config.js` | 旧版本在构建命令里写文件，但 Vercel 构建时的工作目录里找不到 `public/` | 已改为没有构建步骤，Key 改由 `/api/config` 在运行时下发 |
-| 页面提示「未配置腾讯地图 Key」 | 没设置 `TMAP_KEY` | 在环境变量里设置好之后 Redeploy |
+| `ENOENT ... public/config.js` / `STATIC_BUILD_NO_OUT_DIR` | 旧版本设了构建命令和 `public` 输出目录，Vercel 平台构建时在工作目录里找不到 `public/` | 已经去掉构建命令和输出目录，页面文件放在仓库根目录，由 Vercel 直接托管 |
+| 地图区域显示「地图暂不可用」 | 没设置 `TMAP_KEY`，或 Key 无效、域名不在白名单里 | 设置或修正 Key，最多 5 分钟生效 |
 | 页面提示「数据加载失败」 | `data` 分支还没生成 | 到 Actions 页面手动运行 *Update haze data* |
 
 ## 局限

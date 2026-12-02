@@ -2,7 +2,7 @@
 """HazeEscape 数据管线：抓取云量 / PM2.5 / 实测站 / 卫星图，物化计算「逃离半径」，输出 live_data.json。
 
 用法:
-  python3 scripts/live_update.py                      # 输出到 public/data（本地预览）
+  python3 scripts/live_update.py                      # 输出到 ./data（本地预览）
   python3 scripts/live_update.py --out data           # 输出到指定目录（GitHub Actions）
   python3 scripts/live_update.py --loop               # 本地常驻，每小时 :10 / :40 运行
 输出目录结构:
@@ -17,7 +17,7 @@ def _arg(name, default):
         return os.path.abspath(sys.argv[sys.argv.index(name) + 1])
     return default
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = _arg('--out', os.path.join(ROOT, 'public', 'data'))
+OUT = _arg('--out', os.path.join(ROOT, 'data'))
 CACHE = _arg('--cache', os.path.join(OUT, 'cache'))
 os.makedirs(OUT, exist_ok=True); os.makedirs(CACHE, exist_ok=True)
 TZ = datetime.timezone(datetime.timedelta(hours=8))

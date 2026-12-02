@@ -2,8 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "",
-  "buildCommand": "echo 'static site: no build step'",
-  "outputDirectory": "public",
+  "buildCommand": "",
+  "outputDirectory": "",
   "cleanUrls": true,
   "rewrites": [
     {

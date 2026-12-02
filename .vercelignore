@@ -1,9 +1,13 @@
-# Vercel 只需要 public/、api/ 和 vercel.json。
-# 排除 Python 数据管线，避免被自动识别为 Python 应用（PYTHON_ENTRYPOINT_NOT_FOUND）。
+# Vercel 只需要 index.html、config.local.example.js、api/ 和 vercel.json。
+# 排除 Python 数据管线与本地产物，避免被识别为 Python 应用。
 scripts/
 .github/
 legacy/
+data/
+cache/
+.workbuddy/
 *.py
 requirements.txt
 pyproject.toml
 README.md
+config.local.js

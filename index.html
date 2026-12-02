@@ -58,11 +58,14 @@ ol.small{padding-left:18px;margin:6px 0}
 .mpop{position:fixed;left:16px;bottom:60px;z-index:21;width:400px;max-height:64vh;overflow-y:auto;background:#fff;border-radius:14px;padding:16px 16px 10px;box-shadow:0 12px 40px rgba(0,0,0,.18);display:none}
 .mpop.open{display:block}
 .mpop .x{position:absolute;right:10px;top:8px;border:none;background:none;font-size:20px;color:var(--sub);cursor:pointer}
+.nomap{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f3f4f6,#e5e7eb)}
+.nomap-box{max-width:420px;text-align:center;background:#fff;border-radius:16px;padding:28px 26px;box-shadow:0 8px 32px rgba(0,0,0,.08);font-size:14px;line-height:1.6;color:var(--ink)}
+.nomap-ico{font-size:40px;margin-bottom:6px}.nomap-box p{margin:8px 0 0;color:var(--sub);font-size:13px}.nomap-box code{background:#f3f4f6;padding:1px 6px;border-radius:4px}.nomap-sub{font-size:12px!important}
 .err{display:none;background:#fde8e8;color:#b91c1c;border-radius:10px;padding:10px 12px;font-size:12.5px;margin-bottom:12px}
 </style>
 <meta name="description" content="成都雾霾与云层实时地图：以地铁5号线南湖立交站为圆心，计算最近能看到蓝天/阳光的最短半径。">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌤️</text></svg>">
-<!-- 线上 Key 由 /api/config（Vercel 环境变量 TMAP_KEY）下发；本地开发可用 public/config.local.js（已 gitignore） -->
+<!-- 线上 Key 由 /api/config（Vercel 环境变量 TMAP_KEY）下发；本地开发可用 config.local.js（已 gitignore），缺失时自动跳过 -->
 <script src="config.local.js" onerror="void 0"></script>
 </head>
 <body>
@@ -94,9 +97,9 @@ ol.small{padding-left:18px;margin:6px 0}
     <div class="lg"><span class="sw" style="background-image:linear-gradient(var(--c2),var(--c2))"></span>云量 70–90%（多云转阴）</div>
     <div class="lg"><span class="sw" style="background-image:linear-gradient(var(--c3),var(--c3))"></span>云量 ≥90%（阴天）</div>
     <div class="lg-grp">雾霾 · 国标 AQI 色阶 <i id="hzMode"></i></div>
-    <div class="lg"><span class="sw hz" data-c="--h1" data-w="2.5"></span>PM2.5 75–115 · 轻度污染（橙）</div>
-    <div class="lg"><span class="sw hz" data-c="--h2" data-w="3.5"></span>PM2.5 115–150 · 中度污染（红）</div>
-    <div class="lg"><span class="sw hz" data-c="--h3" data-w="4.5"></span>PM2.5 ≥150 · 重度污染（深褐红）</div>
+    <div class="lg"><span class="sw hz" data-c="--h1" data-w="3"></span>PM2.5 75–115 · 轻度污染（橙）</div>
+    <div class="lg"><span class="sw hz" data-c="--h2" data-w="4"></span>PM2.5 115–150 · 中度污染（红）</div>
+    <div class="lg"><span class="sw hz" data-c="--h3" data-w="5"></span>PM2.5 ≥150 · 重度污染（深褐红）</div>
     <div class="small" style="margin:2px 0 4px">只看雾霾（隐藏云层）时为实色块；与云层叠加时自动切换为斜纹，透出下方云层。</div>
     <div class="lg-grp">目标</div>
     <div class="lg"><span class="sw" style="background-image:linear-gradient(var(--clr),var(--clr))"></span>晴空可见区（云量≤30% 且 PM2.5&lt;75）</div>
@@ -166,20 +169,25 @@ ol.small{padding-left:18px;margin:6px 0}
 
 <script>
 // ---------- config & bootstrap ----------
+// Key 来源（优先级）：config.local.js（本地开发）> /api/config（Vercel 环境变量 TMAP_KEY）。
+// 任一环节失败都不阻断页面：数据面板照常渲染，仅地图区域显示提示。
 async function getTmapKey(){
   if(window.HAZE_CONFIG&&window.HAZE_CONFIG.tmapKey)return window.HAZE_CONFIG.tmapKey;
-  try{const r=await fetch('/api/config',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.tmapKey)return j.tmapKey;}}catch(e){}
+  try{const r=await fetch('/api/config',{cache:'no-store'});if(r.ok){const j=await r.json();if(j&&j.tmapKey)return j.tmapKey;}}catch(e){}
   return '';
 }
 function loadSdk(key){return new Promise((ok,fail)=>{const s=document.createElement('script');
-  s.src='https://map.qq.com/api/gljs?v=1.exp&libraries=service&key='+encodeURIComponent(key);s.onload=ok;s.onerror=()=>fail(new Error('腾讯地图 SDK 加载失败'));document.head.appendChild(s);});}
+  s.src='https://map.qq.com/api/gljs?v=1.exp&libraries=service&key='+encodeURIComponent(key);
+  s.onload=()=>window.TMap?ok():fail(new Error('SDK 未就绪'));s.onerror=()=>fail(new Error('腾讯地图 SDK 加载失败'));document.head.appendChild(s);});}
 function fatal(msg){const e=document.getElementById('err');e.style.display='block';e.innerHTML=msg;}
+function mapUnavailable(msg){const m=document.getElementById('map');m.classList.add('nomap');
+  m.innerHTML='<div class="nomap-box"><div class="nomap-ico">🗺️</div><b>地图暂不可用</b><p>'+msg+'</p><p class="nomap-sub">左侧实时数据不受影响</p></div>';}
 getTmapKey().then(key=>{
-  if(!key){fatal('未配置腾讯地图 Key：请在 Vercel 环境变量中设置 <b>TMAP_KEY</b>（本地开发可用 public/config.local.js），详见 README。');return;}
-  return loadSdk(key).then(boot);
-}).catch(e=>fatal(e.message));
+  if(!key){mapUnavailable('未配置腾讯地图 Key：在 Vercel 环境变量中设置 <code>TMAP_KEY</code>（本地开发用 config.local.js），详见 README。');boot(false);return;}
+  return loadSdk(key).then(()=>boot(true)).catch(e=>{mapUnavailable(e.message+'：请检查 Key 是否有效、域名白名单是否包含当前域名。');boot(false);});
+}).catch(e=>{mapUnavailable(e.message);boot(false);});
 
-function boot(){
+function boot(hasMap){
 // ---------- utils ----------
 function outOfChina(lat,lon){return lon<72.004||lon>137.8347||lat<0.8293||lat>55.8271;}
 function tLat(x,y){let r=-100+2*x+3*y+0.2*y*y+0.1*x*y+0.2*Math.sqrt(Math.abs(x));r+=(20*Math.sin(6*x*Math.PI)+20*Math.sin(2*x*Math.PI))*2/3;r+=(20*Math.sin(y*Math.PI)+40*Math.sin(y/3*Math.PI))*2/3;r+=(160*Math.sin(y/12*Math.PI)+320*Math.sin(y*Math.PI/30))*2/3;return r;}
@@ -191,6 +199,8 @@ const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const hhmm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
 const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const lvl=pm=>pm>=150?3:pm>=115?2:pm>=75?1:0;
+const obsStyle=pm=>pm==null?'n':pm>=150?'m':pm>=115?'r':pm>=75?'o':pm>=35?'y':'g';
 
 // ---------- legend (mode aware) ----------
 const vis={cloud:true,haze:true,clear:true,ring:true,strict:false,obs:true};
@@ -207,8 +217,9 @@ function drawLegend(){
   });
 }
 
-// ---------- map ----------
+// ---------- map（仅在 SDK 可用时初始化） ----------
 const STATION=[30.488569,104.033101];
+function initMap(){
 const center=new TMap.LatLng(STATION[0],STATION[1]);
 const map=new TMap.Map('map',{center,zoom:8,viewMode:'2D'});
 const PS=col=>new TMap.PolygonStyle({color:col,showBorder:false});
@@ -218,13 +229,13 @@ const L={
   clear:new TMap.MultiPolygon({map,zIndex:1,styles:{clr:PS('rgba(6,182,212,0.45)')},geometries:[]}),
   cloud:new TMap.MultiPolygon({map,zIndex:2,styles:{c1:PS('rgba(165,180,252,0.50)'),c2:PS('rgba(99,102,241,0.50)'),c3:PS('rgba(49,46,129,0.62)')},geometries:[]}),
   hazeFill:new TMap.MultiPolygon({zIndex:3,styles:{h1:PS('rgba(255,126,0,0.55)'),h2:PS('rgba(230,0,0,0.62)'),h3:PS('rgba(126,0,35,0.72)')},geometries:[]}),
-  hazeHatch:new TMap.MultiPolyline({map,zIndex:3,styles:{h1:LS('#FF7E00',2.5),h2:LS('#E60000',3.5),h3:LS('#7E0023',4.5)},geometries:[]}),
+  hazeHatch:new TMap.MultiPolyline({map,zIndex:3,styles:{h1:LS('#FF7E00',3),h2:LS('#E60000',4),h3:LS('#7E0023',5)},geometries:[]}),
   ring:[new TMap.MultiCircle({map,zIndex:4,styles:{s:CS('rgba(10,102,255,0.05)','#ffffff',7)},geometries:[]}),
-        new TMap.MultiCircle({map,zIndex:4,styles:{s:CS('rgba(0,0,0,0)','#0a66ff',3.5)},geometries:[]}),
+        new TMap.MultiCircle({map,zIndex:4,styles:{s:CS('rgba(0,0,0,0)','#0a66ff',4)},geometries:[]}),
         new TMap.MultiPolyline({map,zIndex:4,styles:{w:LS('#ffffff',8),b:LS('#0a66ff',4)},geometries:[]})],
   strict:[new TMap.MultiCircle({zIndex:4,styles:{s:CS('rgba(0,0,0,0)','rgba(255,255,255,0.9)',5)},geometries:[]}),
           new TMap.MultiCircle({zIndex:4,styles:{s:CS('rgba(0,0,0,0)','#1d1d1f',2,[8,6])},geometries:[]}),
-          new TMap.MultiPolyline({zIndex:4,styles:{w:LS('#ffffff',6),b:LS('#1d1d1f',2.5,[8,6])},geometries:[]})]
+          new TMap.MultiPolyline({zIndex:4,styles:{w:LS('#ffffff',6),b:LS('#1d1d1f',3,[8,6])},geometries:[]})]
 };
 const OB=bg=>new TMap.LabelStyle({color:'#ffffff',size:12,backgroundColor:bg,padding:'2px 6px',borderRadius:9,borderWidth:1,borderColor:'#ffffff'});
 L.obs=new TMap.MultiLabel({map,zIndex:6,styles:{g:OB('#16A34A'),y:OB('#CA8A04'),o:OB('#FF7E00'),r:OB('#E60000'),m:OB('#7E0023'),n:OB('#9ca3af')},geometries:[]});
@@ -244,14 +255,10 @@ function applyVis(){
   L.obs.setMap(vis.obs?map:null);
   drawLegend();
 }
-document.querySelectorAll('#tg button').forEach(b=>b.onclick=()=>{vis[b.dataset.l]=!vis[b.dataset.l];b.classList.toggle('on',vis[b.dataset.l]);applyVis();});
-
 const st=0.125;
 function rect(la,lo){return [LL(la,lo),LL(la,lo+st),LL(la+st,lo+st),LL(la+st,lo)];}
 function hatchSegs(la,lo){const out=[];[-1,0,1].forEach(k=>{const c=k*st/2;
   if(c>=0)out.push([LL(la,lo+c),LL(la+st-c,lo+st)]);else out.push([LL(la-c,lo),LL(la+st,lo+st+c)]);});return out;}
-const lvl=pm=>pm>=150?3:pm>=115?2:pm>=75?1:0;
-const obsStyle=pm=>pm==null?'n':pm>=150?'m':pm>=115?'r':pm>=75?'o':pm>=35?'y':'g';
 
 let geo=null; try{geo=new TMap.service.Geocoder();}catch(e){}
 function placeName(lat,lon){
@@ -259,10 +266,8 @@ function placeName(lat,lon){
   return geo.getAddress({location:LL(lat,lon)}).then(r=>{const x=r.result||{},a=x.address_component||{},t=(x.address_reference&&x.address_reference.town&&x.address_reference.town.title)||'';
     const n=((a.city&&a.city!=='成都市')?a.city:'')+(a.district||'')+t; return n||null;}).catch(()=>null);
 }
-
-let lastGen=null;
-function render(D){
-  if(!D||D.generated===lastGen)return; lastGen=D.generated;
+let geoms=[];
+function draw(D){
   const G={clear:[],cloud:[],hf:[],hc:[],hh:[]};
   D.cells.forEach((c,i)=>{const [la,lo,cc,pm]=c;
     const cs=cc>=90?'c3':cc>=70?'c2':cc>=50?'c1':null; if(cs)G.cloud.push({id:'c'+i,styleId:cs,paths:rect(la,lo)});
@@ -274,7 +279,7 @@ function render(D){
   L.clear.setGeometries(G.clear);L.cloud.setGeometries(G.cloud);L.hazeFill.setGeometries(G.hf);L.hazeHatch.setGeometries(G.hh);
   L.obs.setGeometries(D.obs.filter(o=>o.pm!=null).map((o,i)=>({id:'o'+i,styleId:obsStyle(o.pm),position:LL(o.lat,o.lon),content:o.name.replace(/(区|县|市)$/,'')+' '+Math.round(o.pm)})));
   const M=D.main,Sx=D.strict;
-  const geoms=[{id:'ls',styleId:'s',position:center,content:'南湖立交站（5号线）'}];
+  geoms=[{id:'ls',styleId:'s',position:center,content:'南湖立交站（5号线）'}];
   if(M&&M.km>0){const tgt=LL(M.lat,M.lon);
     L.ring[0].setGeometries([{id:'a',styleId:'s',center,radius:M.km*1000}]);L.ring[1].setGeometries([{id:'b',styleId:'s',center,radius:M.km*1000}]);
     L.ring[2].setGeometries([{id:'w',styleId:'w',paths:[center,tgt]},{id:'b',styleId:'b',paths:[center,tgt]}]);
@@ -287,14 +292,34 @@ function render(D){
   }else L.strict.forEach(o=>o.setGeometries([]));
   labels.setGeometries(geoms);
   applyVis();
+}
+function labelTarget(n){labels.setGeometries(geoms.map(g=>g.id==='lt'?Object.assign({},g,{content:'最近晴空点 · '+n}):g));}
 
+// 成都市边界
+try{new TMap.service.District({polygon:2,maxOffset:500}).search({keyword:'510100'}).then(res=>{
+  const r=res.result&&res.result[0]&&res.result[0][0]; if(!r||!r.polygon)return;
+  new TMap.MultiPolyline({map,zIndex:5,styles:{b:new TMap.PolylineStyle({color:'#1d1d1f',width:2,dashArray:[4,4]})},
+    geometries:r.polygon.map((p,i)=>({id:'bd'+i,styleId:'b',paths:p.concat([p[0]])}))});}).catch(()=>{});}catch(e){}
+return {draw,applyVis,placeName,labelTarget};
+}
+let MAP=null;
+if(hasMap){try{MAP=initMap();}catch(e){console.error(e);mapUnavailable('地图初始化失败：'+e.message);MAP=null;}}
+const refreshLayers=()=>{if(MAP)MAP.applyVis();else drawLegend();};
+document.querySelectorAll('#tg button').forEach(b=>b.onclick=()=>{vis[b.dataset.l]=!vis[b.dataset.l];b.classList.toggle('on',vis[b.dataset.l]);refreshLayers();});
+refreshLayers();
+
+let lastGen=null;
+function render(D){
+  if(!D||D.generated===lastGen)return; lastGen=D.generated;
+  const M=D.main,Sx=D.strict;
+  if(MAP){try{MAP.draw(D);}catch(e){console.error(e);}}
   const H=D.here;
   if(!M){$('kmMain').innerHTML='&gt;400<small>km</small>';$('heroDesc').innerHTML='计算范围（27–33.5°N、101–108°E）内未找到晴空点。';}
   else if(M.km===0){$('kmMain').innerHTML='0<small>km</small>';$('heroDesc').innerHTML='站点上空即为晴空：云量 '+H.cc+'% · PM2.5≈'+H.pm+'。';}
   else{$('kmMain').innerHTML=M.km+'<small>km</small>';
     $('heroDesc').innerHTML='最近晴空点：<b>'+dirName(M.bearing)+'（'+M.bearing+'°）</b><span id="pn"></span><br>该点：云量 '+M.cc+'% · PM2.5≈'+M.pm+'。站点：云量 '+H.cc+'% · PM2.5≈'+H.pm+'。';
-    placeName(M.lat,M.lon).then(n=>{const el=$('pn');if(el)el.innerHTML=n?'，'+n+'附近':'，约 '+M.lat.toFixed(2)+'°N '+M.lon.toFixed(2)+'°E';
-      if(n)labels.setGeometries(geoms.map(g=>g.id==='lt'?Object.assign({},g,{content:'最近晴空点 · '+n}):g));});
+    (MAP?MAP.placeName(M.lat,M.lon):Promise.resolve(null)).then(n=>{const el=$('pn');if(el)el.innerHTML=n?'，'+n+'附近':'，约 '+M.lat.toFixed(2)+'°N '+M.lon.toFixed(2)+'°E';
+      if(n&&MAP)MAP.labelTarget(n);});
   }
   $('heroNight').innerHTML=D.is_day?'':'<span class="night">🌙 夜间：判据为「无云无霾的晴朗夜空」</span>';
   const kms=D.sens.map(s=>s.km).filter(v=>v!=null);
@@ -340,12 +365,6 @@ const mpop=$('mpop');
 $('mbtn').onclick=e=>{e.stopPropagation();mpop.classList.toggle('open');};
 $('mx').onclick=()=>mpop.classList.remove('open');
 document.addEventListener('click',e=>{if(!mpop.contains(e.target))mpop.classList.remove('open');});
-
-// ---------- 成都市边界 ----------
-try{new TMap.service.District({polygon:2,maxOffset:500}).search({keyword:'510100'}).then(res=>{
-  const r=res.result&&res.result[0]&&res.result[0][0]; if(!r||!r.polygon)return;
-  new TMap.MultiPolyline({map,zIndex:5,styles:{b:new TMap.PolylineStyle({color:'#1d1d1f',width:2,dashArray:[4,4]})},
-    geometries:r.polygon.map((p,i)=>({id:'bd'+i,styleId:'b',paths:p.concat([p[0]])}))});}).catch(()=>{});}catch(e){}
 } // end boot
 </script>
 </body>
