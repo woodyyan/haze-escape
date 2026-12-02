@@ -2,7 +2,7 @@ name: Update haze data
 
 on:
   schedule:
-    - cron: "10,40 * * * *"   # 每小时 :10 / :40（UTC 与北京时间分钟数一致）
+    - cron: "3,18,33,48 * * * *"   # 每 15 分钟；GitHub 定时任务常延迟 5–20 分钟
   workflow_dispatch:
   push:
     branches: [main]

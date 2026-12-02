@@ -24,7 +24,7 @@ flowchart LR
     D[中国天气网 / AQICN]
     E[中央气象台<br/>FY-4B 真彩色云图]
   end
-  Sources --> GA[GitHub Actions<br/>每 30 分钟<br/>scripts/live_update.py]
+  Sources --> GA[GitHub Actions<br/>每 15 分钟<br/>scripts/live_update.py]
   GA -->|force push 单提交| DB[(data 分支<br/>live_data.json<br/>sat_latest.jpg)]
   DB -->|Vercel rewrite /data/*| V[Vercel 静态站<br/>index.html]
   K[Vercel 环境变量 TMAP_KEY] --> API["/api/config"] --> V
@@ -50,7 +50,7 @@ flowchart LR
 │   └── requirements-pipeline.txt   # 管线依赖（故意不叫 requirements.txt，避免 Vercel 识别为 Python 应用）
 ├── .vercelignore                 # 部署时排除 Python 管线和本地数据
 ├── .github/workflows/
-│   └── update-data.yml           # 每 30 分钟运行数据管线，推送到 data 分支
+│   └── update-data.yml           # 每 15 分钟运行数据管线，推送到 data 分支
 ├── vercel.json                   # 部署配置：无构建步骤、/data/* 反向代理
 └── README.md
 ```
@@ -81,7 +81,7 @@ flowchart LR
 
 ### 3. 确认数据任务在运行
 
-- 推送到 `main` 后，**Actions → Update haze data** 会自动跑第一次。之后每 30 分钟定时运行，也可以手动点 *Run workflow*。
+- 推送到 `main` 后，**Actions → Update haze data** 会自动跑第一次。之后每小时 :03 / :18 / :33 / :48 定时运行（GitHub 定时任务实测常延迟 5–20 分钟），也可以手动点 *Run workflow* 立即跑一次。
 - 第一次运行要抓整张网格，Open-Meteo 有限流，大约需要 10 分钟。之后的运行一般 1 分钟以内。
 - 运行成功后，仓库会多出一个 `data` 分支，网站通过 `/data/live_data.json` 读取。
 
@@ -97,7 +97,7 @@ flowchart LR
 # 1) 生成一次数据到 ./data/（首次约 10 分钟，之后复用网格缓存）
 pip install -r scripts/requirements-pipeline.txt
 python3 scripts/live_update.py
-#    或常驻运行，每小时 :10 / :40 自动更新
+#    或常驻运行，每小时 :10 / :40 自动更新（仅本地调试用）
 python3 scripts/live_update.py --loop
 
 # 2) 配置本地 Key
@@ -121,7 +121,17 @@ python3 -m http.server 8000
 | Open-Meteo | 数值模型 | 每小时一个预报值 | 云量空间分布 |
 | 风云四号 B（中央气象台 / 国家卫星气象中心） | 卫星 | 每 15 分钟 | 真彩色云图 |
 
-雾霾实测最快就是每小时一次，所以数据任务每 30 分钟运行一次：新数据发布后 30 分钟内就能上图。GitHub 的定时任务可能会延迟几分钟。
+雾霾实测最快就是每小时一次，所以数据任务每 15 分钟检查一次：新数据发布后通常 30 分钟内上图。
+
+刷新分三层，互不替代：
+
+| 层 | 频率 | 说明 |
+|---|---|---|
+| 数据源 | 每小时（国控站整点后 30–70 分钟发布） | 上游发布节奏，改不了 |
+| 数据任务（GitHub Actions） | 每 15 分钟检查，有新时次才产出 | 写进 `data` 分支 |
+| 页面 | 每 5 分钟拉一次 `/data/live_data.json` | 页面上的「重新拉取」按钮只做这一步 |
+
+「重新拉取」不会触发数据任务，只重新读取线上那份 JSON；数据任务还没跑完时，按钮拉到的还是旧数据，页面底部会提示。
 
 ## 计算方法
 

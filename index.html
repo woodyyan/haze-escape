@@ -61,6 +61,8 @@ ol.small{padding-left:18px;margin:6px 0}
 .nomap{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f3f4f6,#e5e7eb)}
 .nomap-box{max-width:420px;text-align:center;background:#fff;border-radius:16px;padding:28px 26px;box-shadow:0 8px 32px rgba(0,0,0,.08);font-size:14px;line-height:1.6;color:var(--ink)}
 .nomap-ico{font-size:40px;margin-bottom:6px}.nomap-box p{margin:8px 0 0;color:var(--sub);font-size:13px}.nomap-box code{background:#f3f4f6;padding:1px 6px;border-radius:4px}.nomap-sub{font-size:12px!important}
+#toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:rgba(29,29,31,.94);color:#fff;font-size:13px;line-height:1.5;padding:10px 16px;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:min(560px,88vw)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
 .err{display:none;background:#fde8e8;color:#b91c1c;border-radius:10px;padding:10px 12px;font-size:12.5px;margin-bottom:12px}
 </style>
 <meta name="description" content="成都雾霾与云层实时地图：以地铁5号线南湖立交站为圆心，计算最近能看到蓝天/阳光的最短半径。">
@@ -72,7 +74,7 @@ ol.small{padding-left:18px;margin:6px 0}
 <div class="app">
 <aside class="side">
   <h1>成都：雾霾 × 云层实时地图<br>与「找到阳光」的最短半径</h1>
-  <div class="live"><span class="dot" id="dot"></span><span id="liveTxt">加载数据中…</span><button id="reload">重新拉取</button></div>
+  <div class="live"><span class="dot" id="dot"></span><span id="liveTxt">加载数据中…</span><button id="reload" title="重新向服务器请求最新数据（不会触发数据任务）">重新拉取</button></div>
   <div class="err" id="err"></div>
 
   <div class="card hero">
@@ -134,7 +136,11 @@ ol.small{padding-left:18px;margin:6px 0}
       <tr><td>风云四号B 卫星 <span class="tp o">官方</span></td><td>15 分钟</td><td>约 15–30 分钟</td><td>✓</td></tr>
     </tbody></table>
     <div class="callout" style="margin-top:10px">
-      <b>要点：</b>雾霾实测的源头是国控站，<b>最快只有小时级</b>。本站由 GitHub Actions 每 30 分钟（每小时 :10 / :40，可能延迟数分钟）抓一次，新时次发布后约 30 分钟内上图；页面每 5 分钟自动拉取，无需手动刷新。
+      <b>刷新分三层：</b><br>
+      ① <b>数据源</b>：国控站最快每小时出一次，整点后约 30–70 分钟才发布，所以雾霾数字最快也是小时级。<br>
+      ② <b>数据任务</b>：GitHub Actions 每小时 :03 / :18 / :33 / :48 跑一次（实测常延迟 5–20 分钟），算完写进仓库的 <code>data</code> 分支。<br>
+      ③ <b>本页</b>：每 5 分钟自动拉一次 <code>/data/live_data.json</code>（不走缓存）。<br>
+      「重新拉取」按钮只是立即执行第 ③ 步，<b>不会</b>触发第 ② 步；如果数据任务还没跑完，按钮拉到的仍是旧数据，页面底部会提示。
     </div>
 
     <div class="sub-ttl">不同校准口径下的半径</div>
@@ -145,7 +151,7 @@ ol.small{padding-left:18px;margin:6px 0}
   <div class="card">
     <div class="ttl" id="satTtl">卫星云图 · 风云四号B 真彩色</div>
     <img class="sat" id="sat" alt="FY-4B 四川盆地区域">
-    <div class="small" style="margin-top:6px">中央气象台 / 国家卫星气象中心，裁剪四川盆地周边，随数据任务每 30 分钟更新。白色团块＝云层，棕色＝晴空地表。夜间可见光图像偏暗，以地图云层为准。</div>
+    <div class="small" style="margin-top:6px">中央气象台 / 国家卫星气象中心，裁剪四川盆地周边，随数据任务每 15 分钟更新。白色团块＝云层，棕色＝晴空地表。夜间可见光图像偏暗，以地图云层为准。</div>
   </div>
 </aside>
 <div id="map"></div>
@@ -156,7 +162,7 @@ ol.small{padding-left:18px;margin:6px 0}
   <button class="x" id="mx" aria-label="关闭">×</button>
   <div class="ttl">方法与口径</div>
   <ol class="small">
-    <li><b>刷新机制：</b>GitHub Actions 每小时 :10 / :40 运行 scripts/live_update.py，抓取实测与卫星图、计算半径，产出 live_data.json 推送到 data 分支；网站经 Vercel 代理读取，页面每 5 分钟拉取一次。</li>
+    <li><b>刷新机制：</b>GitHub Actions 每小时 :03 / :18 / :33 / :48 运行 scripts/live_update.py，抓取实测与卫星图、计算半径，产出 live_data.json 推送到 data 分支；网站经 Vercel 代理读取，页面每 5 分钟拉取一次。</li>
     <li><b>云量：</b>Open-Meteo 逐小时预报场，0.25° 网格（27–33.5°N、101–108°E，783 点），取当前整点；双线性插值到 0.125° 显示格。</li>
     <li><b>雾霾：</b>CAMS 气溶胶模式 PM2.5 逐小时场 × 校准场。校准场：腾讯天气 20 个成都区县 + 15 个周边市州实测值 ÷ 同时次模式值，取对数后按距离反比（IDW）插值，远处回落到中位数。</li>
     <li><b>判据：</b>云量 ≤30% 且 校准后 PM2.5 &lt;75（国标轻度污染起点）。半径＝站点到最近满足点的大圆距离（0.02° 粗搜 + 0.004° 精搜）；站点本身满足则为 0。</li>
@@ -333,25 +339,59 @@ function render(D){
 }
 
 // ---------- polling ----------
-const POLL_MS=5*60*1000; let nextPoll=Date.now()+POLL_MS;
+const POLL_MS=5*60*1000;   // 页面自动拉取间隔
+let nextPoll=Date.now()+POLL_MS;
 let DATA=null;
+// 数据任务（GitHub Actions）每小时 :03 / :18 / :33 / :48 起跑，实际常延迟 5–20 分钟
+function nextJobTime(from){
+  const t=new Date(from); const m=t.getMinutes();
+  const slot=[3,18,33,48].find(x=>x>m+28);   // 预算 30 分钟抓取+发布耗时
+  if(slot!=null){t.setMinutes(slot,0,0);}else{t.setHours(t.getHours()+1);t.setMinutes(3,0,0);}
+  return t;
+}
+function ago(min){return min<60?Math.round(min)+' 分钟':(min/60).toFixed(1)+' 小时';}
 function status(){
   const D=DATA; if(!D)return;
   const g=new Date(D.generated), age=(Date.now()-g)/60000;
-  const nb=new Date(); const mm=nb.getMinutes(); if(mm<10)nb.setMinutes(10,0,0); else if(mm<40)nb.setMinutes(40,0,0); else {nb.setHours(nb.getHours()+1);nb.setMinutes(10,0,0);}
+  const nb=nextJobTime(new Date());
   const left=Math.max(0,Math.round((nextPoll-Date.now())/1000));
   $('dot').classList.toggle('stale',age>90);
-  $('liveTxt').innerHTML=(age>90?'<b style="color:#E60000">数据已 '+Math.round(age)+' 分钟未更新（数据任务未运行？）</b>':'实时 · 后台 <b>'+hhmm(g)+'</b> 更新')+' · 下次后台 '+hhmm(nb)+' · 页面 '+Math.floor(left/60)+':'+pad(left%60)+' 后拉取';
+  $('liveTxt').innerHTML=(age>90
+      ? '<b style="color:#E60000">数据已 '+ago(age)+'未更新</b>（数据任务可能延迟或未运行）'
+      : '数据时次 <b>'+hhmm(g)+'</b>（'+ago(age)+'前生成）')
+    + ' · 下次任务约 '+hhmm(nb)+' · 本页 '+Math.floor(left/60)+':'+pad(left%60)+' 后自动刷新';
 }
-function poll(){
+let busy=false;
+function poll(manual){
+  if(busy)return; busy=true;
   nextPoll=Date.now()+POLL_MS;
-  fetch('data/live_data.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
-    .then(D=>{DATA=D;$('err').style.display='none';try{render(D);}catch(e){console.error(e);fatal('渲染出错：'+e.message);}status();})
-    .catch(e=>fatal('数据加载失败（'+e.message+'）：确认 GitHub Actions 已产出 data 分支，或本地先运行 python3 scripts/live_update.py'));
+  const btn=$('reload'); const label=btn.textContent;
+  if(manual){btn.disabled=true;btn.textContent='拉取中…';}
+  fetch('data/live_data.json?t='+Date.now(),{cache:'reload'})
+    .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+    .then(D=>{
+      const before=DATA&&DATA.generated;
+      DATA=D; $('err').style.display='none';
+      try{render(D);}catch(e){console.error(e);fatal('渲染出错：'+e.message);}
+      status();
+      if(manual){
+        const fresh = !before || D.generated!==before;
+        toast(fresh?'已更新到 '+hhmm(new Date(D.generated))+' 的数据':'数据未变：线上仍是 '+hhmm(new Date(D.generated))+' 生成的那份，等数据任务跑完再试');
+      }
+    })
+    .catch(e=>fatal('数据加载失败（'+e.message+'）：确认 GitHub Actions 已产出 data 分支，或本地先运行 python3 scripts/live_update.py'))
+    .finally(()=>{busy=false;if(manual){btn.disabled=false;btn.textContent=label;}});
 }
-$('reload').onclick=poll;
-setInterval(()=>{if(Date.now()>=nextPoll)poll();status();},1000);
-poll();
+let toastTimer=null;
+function toast(msg){
+  let t=document.getElementById('toast');
+  if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t);}
+  t.textContent=msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('on'),3200);
+}
+$('reload').onclick=()=>poll(true);
+setInterval(()=>{if(Date.now()>=nextPoll)poll(false);status();},1000);
+poll(false);
 
 // ---------- methods popover ----------
 const mpop=$('mpop');
