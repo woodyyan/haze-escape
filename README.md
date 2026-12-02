@@ -1,0 +1,142 @@
+# 🌤️ HazeEscape · 成都雾霾 × 云层实时地图
+
+> 以 **成都地铁 5 号线 · 南湖立交站** 为圆心，实时计算「最近能看到蓝天 / 阳光」的**最短半径**。
+> 今天成都大晴天 → 半径 0；雾霾加阴天、要跑到泸州才见太阳 → 半径就是南湖立交站到泸州的距离。
+
+在地图上直观看到：
+
+- **云层**覆盖了哪里：蓝紫色，越深越阴
+- **雾霾**覆盖了哪里：按国标 AQI 色阶，轻度橙、中度红、重度深褐红
+- **晴空区**在哪里：青色
+- 最短「逃离半径」圈，以及更严格的「纯净蓝天」半径圈
+- 35 个国控站的实测 PM2.5、多渠道空气质量对比、风云四号 B 卫星云图
+
+---
+
+## 架构
+
+```mermaid
+flowchart LR
+  subgraph Sources[数据源]
+    A[Open-Meteo<br/>云量逐小时场]
+    B[CAMS<br/>PM2.5 / AOD 逐小时场]
+    C[腾讯天气<br/>35 个国控站实测]
+    D[中国天气网 / AQICN]
+    E[中央气象台<br/>FY-4B 真彩色云图]
+  end
+  Sources --> GA[GitHub Actions<br/>每 30 分钟<br/>scripts/live_update.py]
+  GA -->|force push 单提交| DB[(data 分支<br/>live_data.json<br/>sat_latest.jpg)]
+  DB -->|Vercel rewrite /data/*| V[Vercel 静态站<br/>public/index.html]
+  K[Vercel 环境变量 TMAP_KEY] --> API["/api/config"] --> V
+  V --> U[浏览器<br/>每 5 分钟拉取]
+```
+
+- **计算全部在后端完成**：页面只负责渲染算好的数据。
+- **数据单独放在 `data` 分支**，每次更新都覆盖成一个提交：`main` 的提交历史不会被数据刷屏，Vercel 也不用为数据更新反复部署。
+- **Key 不进仓库**：腾讯地图 Key 通过 Vercel 环境变量下发。
+
+## 目录结构
+
+```
+.
+├── public/
+│   ├── index.html                # 前端单页（腾讯地图 GL JS）
+│   └── config.local.example.js   # 本地开发 Key 配置示例
+├── api/
+│   └── config.js                 # Serverless：下发 TMAP_KEY
+├── scripts/
+│   ├── live_update.py            # 数据管线：抓取 + 校准 + 半径计算
+│   └── requirements.txt
+├── .github/workflows/
+│   └── update-data.yml           # 每 30 分钟运行数据管线，推送到 data 分支
+├── vercel.json                   # 输出目录与 /data/* 反向代理
+└── README.md
+```
+
+## 部署到 Vercel
+
+### 1. 申请腾讯地图 Key（必需）
+
+1. 登录 [腾讯位置服务控制台](https://lbs.qq.com/dev/console/application/mine)，进入「应用管理 → 我的应用」，创建应用并添加 Key。
+2. 启用产品选 **WebServiceAPI**。这个页面要用逆地址解析和行政区划服务。
+3. 在 Key 的 **域名白名单** 里填上你的站点域名，例如 `haze-escape.vercel.app`、你的自定义域名，本地调试再加 `localhost`、`127.0.0.1`。
+
+> ⚠️ JS API 的 Key 一定会出现在浏览器里，**不加域名白名单就会被别人盗用**。
+
+### 2. 导入项目
+
+1. 在 [Vercel](https://vercel.com/new) 选择 **Import Git Repository**，然后选中本仓库。
+2. Framework Preset 选 **Other**。Build Command 留空；Output Directory 已经写在 `vercel.json` 里（`public`）。
+3. 在 **Environment Variables** 里添加：
+
+   | 名称 | 值 |
+   |---|---|
+   | `TMAP_KEY` | 第 1 步申请的腾讯地图 Key |
+
+4. 点击 Deploy。
+
+### 3. 确认数据任务在运行
+
+- 推送到 `main` 后，**Actions → Update haze data** 会自动跑第一次。之后每 30 分钟定时运行，也可以手动点 *Run workflow*。
+- 第一次运行要抓整张网格，Open-Meteo 有限流，大约需要 10 分钟。之后的运行一般 1 分钟以内。
+- 运行成功后，仓库会多出一个 `data` 分支，网站通过 `/data/live_data.json` 读取。
+
+> 如果你 fork 了本仓库，请把 `vercel.json` 里 rewrite 目标中的 `woodyyan/haze-escape` 改成你自己的仓库。
+
+### 中国大陆访问
+
+`*.vercel.app` 在中国大陆经常无法访问。建议在 Vercel 绑定**自定义域名**，并把这个域名加进腾讯地图 Key 的白名单。
+
+## 本地开发
+
+```bash
+# 1) 生成一次数据到 public/data/（首次约 10 分钟，之后复用网格缓存）
+pip install -r scripts/requirements.txt
+python3 scripts/live_update.py
+#    或常驻运行，每小时 :10 / :40 自动更新
+python3 scripts/live_update.py --loop
+
+# 2) 配置本地 Key
+cp public/config.local.example.js public/config.local.js   # 填入你的 Key
+
+# 3) 启动静态服务器
+python3 -m http.server 8000 -d public
+# 打开 http://localhost:8000
+```
+
+也可以用 `vercel dev`，它会读取 `.env` 里的 `TMAP_KEY`，同时跑 `/api/config`。
+
+## 数据源与刷新频率
+
+| 数据源 | 类型 | 原始更新频率 | 用途 |
+|---|---|---|---|
+| 国控站（中国环境监测总站），经**腾讯天气**转发 | 实测 | 每小时一次，整点后约 30–70 分钟发布 | 35 个站点（成都 20 个区县 + 周边 15 个市州）的 PM2.5，用来校准模型 |
+| 中国天气网 | 实测转发 | 每小时一次 | 多渠道对比 |
+| AQICN | 实测转发（美标） | 每小时一次，常滞后几个小时 | 多渠道对比 |
+| CAMS（哥白尼大气监测） | 数值模型 | 每天起报 2 次，每小时一个预报值 | PM2.5 / AOD 空间分布 |
+| Open-Meteo | 数值模型 | 每小时一个预报值 | 云量空间分布 |
+| 风云四号 B（中央气象台 / 国家卫星气象中心） | 卫星 | 每 15 分钟 | 真彩色云图 |
+
+雾霾实测最快就是每小时一次，所以数据任务每 30 分钟运行一次：新数据发布后 30 分钟内就能上图。GitHub 的定时任务可能会延迟几分钟。
+
+## 计算方法
+
+1. **网格**：27–33.5°N、101–108°E，0.25° 网格，共 783 个点，取当前整点的值；显示时插值到 0.125°。
+2. **雾霾校准**：CAMS 模型和实测常有 ±50% 的偏差。用每个实测站的「实测值 ÷ 同时次模型值」，按距离远近（取对数后反距离加权）推算每个格子的校准系数，离站点很远的格子取中位数。
+3. **晴空判据**：总云量 ≤ 30%，且校准后的 PM2.5 < 75 μg/m³（国标轻度污染的起点）。
+4. **半径**：南湖立交站到最近一个满足判据的点的大圆距离。先按 0.02° 粗搜，再按 0.004° 精搜。站点本身就满足时，半径为 0。
+5. **严格口径**：在上面的判据之外，再要求气溶胶光学厚度 AOD < 0.6，也就是天空不发白。
+6. **夜间**：判据不变，含义变成「无云无霾的晴朗夜空」。
+7. **坐标**：数据用 WGS-84，上图前转换成 GCJ-02，和腾讯地图对齐。
+
+## 局限
+
+- 模型网格约 25 km，晴空边界的不确定度大约 ±15 km。
+- 云量来自模型预报，不是卫星反演，个别时次可能和卫星图对不上。
+- 第三方数据接口没有官方 SLA。接口改版或限流时，页面会显示数据过期提示。
+- GitHub 规定：公开仓库连续 60 天没有活动，定时工作流会被自动停用，到时在 Actions 页面重新启用即可。
+
+## 合规与声明
+
+- 地图服务使用**腾讯位置服务**，符合国内地图合规要求。
+- 卫星云图版权归中央气象台 / 国家卫星气象中心；空气质量数据版权归各发布方。本项目仅供个人学习和非商业展示，**结果不能作为出行、健康或气象决策的依据**。

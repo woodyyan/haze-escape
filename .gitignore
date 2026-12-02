@@ -1,0 +1,38 @@
+# ---- OS / 编辑器 ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# ---- WorkBuddy 项目记忆 ----
+.workbuddy/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ---- 运行时数据（线上由 GitHub Actions 发布到 data 分支）----
+public/data/
+data/
+cache/
+*.log
+*.lock
+
+# ---- 本地密钥 / 配置 ----
+public/config.local.js
+.env
+.env.*
+!.env.example
+
+# ---- Vercel ----
+.vercel/
+
+# ---- 早期原型、调试图与草稿（不发布）----
+legacy/
+*.png
+*.jpg
+!docs/**/*.png
+!docs/**/*.jpg
