@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: "3,18,33,48 * * * *"   # 每 15 分钟；GitHub 定时任务常延迟 5–20 分钟
   workflow_dispatch:
+  repository_dispatch:
+    types: [refresh-data]   # 供 /api/refresh 从网页立即触发
   push:
     branches: [main]
     paths:
